@@ -41,7 +41,7 @@ const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
           </p>
           <h3 className="text-lg font-semibold text-red-400 pt-2">How to Use:</h3>
           <ol className="list-decimal list-inside space-y-2 pl-2">
-            <li>Paste any standard YouTube video URL (e.g., <code className="bg-gray-700 p-1 rounded text-xs">https://www.youtube.com/watch?v=VIDEO_ID</code> or <code className="bg-gray-700 p-1 rounded text-xs">https://youtu.be/VIDEO_ID</code>) into the input field on the homepage.</li>
+            <li>Paste any standard YouTube video or live stream URL (e.g., <code className="bg-gray-700 p-1 rounded text-xs">.../watch?v=VIDEO_ID</code>, <code className="bg-gray-700 p-1 rounded text-xs">.../youtu.be/VIDEO_ID</code>, or <code className="bg-gray-700 p-1 rounded text-xs">.../live/VIDEO_ID</code>) into the input field on the homepage.</li>
             <li>Click the "Watch Large" button.</li>
             <li>Enjoy your video in an immersive, clutter-free environment!</li>
           </ol>

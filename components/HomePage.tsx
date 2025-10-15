@@ -29,7 +29,7 @@ const HomePage: React.FC = () => {
       <div className="w-full max-w-xl p-6 md:p-8 bg-gray-800 rounded-xl shadow-2xl space-y-6">
         <h1 className="text-3xl sm:text-4xl font-bold text-red-500">FocusTube</h1>
         <p className="text-gray-300 text-sm sm:text-base">
-          Paste a YouTube URL for an immersive, distraction-free viewing experience.
+          Paste a YouTube video or live stream URL for an immersive, distraction-free viewing experience.
         </p>
         
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -43,7 +43,7 @@ const HomePage: React.FC = () => {
                 setUrl(e.target.value);
                 if (error) setError(null); // Clear error on new input
               }}
-              placeholder="e.g., https://www.youtube.com/watch?v=VIDEO_ID"
+              placeholder="Paste any YouTube video or live stream URL"
               className="w-full px-4 py-3 bg-gray-700 text-gray-100 border border-gray-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-shadow placeholder-gray-500"
               aria-describedby={error ? "url-error" : undefined}
             />

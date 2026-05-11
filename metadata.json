@@ -1,5 +1,6 @@
 {
   "name": "FocusTube",
   "description": "A minimalist web application for a distraction-free YouTube viewing experience. Paste a YouTube URL to watch videos in a clean, immersive interface without comments or recommendations.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": []
 }

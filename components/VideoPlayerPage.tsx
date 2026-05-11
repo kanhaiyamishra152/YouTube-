@@ -1,39 +1,36 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { GoogleGenAI, Type } from '@google/genai';
-import { ChevronLeftIcon } from './icons/ChevronLeftIcon';
-import { PipIcon } from './icons/PipIcon';
-import { LightbulbIcon } from './icons/LightbulbIcon';
-import RecommendationPanel from './RecommendationPanel';
+import { ChevronLeft, Info, ListVideo, MonitorPlay, ShieldAlert, Sparkles, Smartphone, MessageCircle } from 'lucide-react';
+import AIAssistantPanel from './AIAssistantPanel';
 import { Recommendation } from '../types';
+import { useSettingsStore } from '../utils/settingsStore';
+import { generateLLMResponse } from '../utils/llmClient';
 
 // A small component for the instruction overlay
 const PipHint: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   <div
-    className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+    className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in"
     onClick={onClose}
     role="dialog"
-    aria-modal="true"
-    aria-labelledby="pip-hint-title"
   >
     <div
-      className="bg-gray-800 p-6 rounded-xl shadow-2xl w-full max-w-sm text-center"
-      onClick={(e) => e.stopPropagation()} // Prevent closing when clicking inside
+      className="bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-2xl w-full max-w-sm text-center transform scale-100"
+      onClick={(e) => e.stopPropagation()}
     >
       <div className="flex justify-center mb-4">
-        <PipIcon className="w-8 h-8 text-red-500" />
+        <MonitorPlay className="w-10 h-10 text-red-500" />
       </div>
-      <h3 id="pip-hint-title" className="text-xl font-bold text-gray-100">
+      <h3 className="text-xl font-bold text-white mb-2">
         Picture-in-Picture
       </h3>
-      <p className="mt-2 text-gray-300 text-sm">
+      <p className="text-gray-400 text-sm leading-relaxed">
         To use Picture-in-Picture mode, <strong>right-click on the video</strong> (you may need to right-click twice) and select the "Picture-in-Picture" option from the browser menu.
       </p>
       <button
         onClick={onClose}
-        className="mt-6 w-full px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 focus:ring-offset-gray-800 transition-colors"
+        className="mt-6 w-full px-4 py-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 transition-all active:scale-[0.98]"
       >
-        Got It
+        Got it
       </button>
     </div>
   </div>
@@ -44,22 +41,23 @@ const VideoPlayerPage: React.FC = () => {
   const navigate = useNavigate();
   const [showControls, setShowControls] = useState(true);
   const [showPipHint, setShowPipHint] = useState(false);
+  const { settings } = useSettingsStore();
   
-  // State for AI recommendations
+  // Player Mode
+  const [playerMode, setPlayerMode] = useState<'standard' | 'privacy'>('standard');
+  
+  // Recommendation State
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isLoadingRecs, setIsLoadingRecs] = useState(false);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [recsError, setRecsError] = useState<string | null>(null);
 
-
   useEffect(() => {
-    if (!videoId) {
-      navigate('/');
-    }
-     // When videoId changes, close panel and reset recommendations
+    if (!videoId) navigate('/');
     setIsPanelOpen(false);
     setRecommendations([]);
     setRecsError(null);
+    setPlayerMode('standard'); 
   }, [videoId, navigate]);
 
   useEffect(() => {
@@ -73,68 +71,61 @@ const VideoPlayerPage: React.FC = () => {
 
     window.addEventListener('mousemove', show);
     window.addEventListener('touchstart', show);
+    window.addEventListener('click', show);
     show();
 
     return () => {
       clearTimeout(timer);
       window.removeEventListener('mousemove', show);
       window.removeEventListener('touchstart', show);
+      window.removeEventListener('click', show);
     };
   }, []);
 
   const fetchRecommendations = useCallback(async () => {
     if (!videoId) return;
-
     setIsLoadingRecs(true);
     setRecsError(null);
     setRecommendations([]);
 
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-      const prompt = `Based on the YouTube video with ID "${videoId}", suggest 5 other similar videos. Provide only the video title and the 11-character video ID for each.`;
+      const systemPrompt = "You are a helpful assistant mapping outputs strictly into the requested JSON schema without any markdown blocks or additional prose.";
+      const userPrompt = `You are a video curator. The user is watching YouTube video ID "${videoId}".
+Suggest 5 related, high-quality videos (mix of Shorts, Live, Long-form).
+Return JSON: [{"title": "String", "videoId": "11-char-string"}]`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                title: {
-                  type: Type.STRING,
-                  description: "The title of the suggested video."
-                },
-                videoId: {
-                  type: Type.STRING,
-                  description: "The 11-character unique YouTube video ID."
-                },
-              },
-              required: ["title", "videoId"],
-            },
-          },
-        },
-      });
-
-      const resultJson = response.text.trim();
-      let parsedRecs = JSON.parse(resultJson);
+      const responseText = await generateLLMResponse([
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ], true);
       
+      let parsedRecs: any[] = [];
+      const cleanContent = responseText.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
+      
+      try {
+        parsedRecs = JSON.parse(cleanContent);
+      } catch {
+        const potentialJson = cleanContent.substring(cleanContent.indexOf('['), cleanContent.lastIndexOf(']') + 1);
+        parsedRecs = JSON.parse(potentialJson.length > 0 ? potentialJson : cleanContent) || [];
+      }
+
       if (Array.isArray(parsedRecs)) {
-        parsedRecs = parsedRecs.filter(item => item && typeof item.title === 'string' && typeof item.videoId === 'string' && item.videoId.length === 11);
+        parsedRecs = parsedRecs.filter((item: any) => item?.title && item?.videoId?.length === 11);
+        setRecommendations(parsedRecs);
+      } else if (parsedRecs?.recommendations && Array.isArray(parsedRecs.recommendations)) {
+        parsedRecs = parsedRecs.recommendations.filter((item: any) => item?.title && item?.videoId?.length === 11);
         setRecommendations(parsedRecs);
       } else {
-        throw new Error("AI response was not in the expected format.");
+        setRecommendations([]);
       }
 
     } catch (error) {
-      console.error("Error fetching AI recommendations:", error);
-      setRecsError("Failed to load recommendations. Please try again later.");
+      console.error("AI Error:", error);
+      setRecsError("Could not load recommendations.");
     } finally {
       setIsLoadingRecs(false);
     }
-  }, [videoId]);
+  }, [videoId, settings]);
 
   const handleOpenRecsPanel = () => {
     setIsPanelOpen(true);
@@ -143,60 +134,93 @@ const VideoPlayerPage: React.FC = () => {
     }
   };
 
+  const togglePlayerMode = () => setPlayerMode(prev => prev === 'standard' ? 'privacy' : 'standard');
 
-  if (!videoId) {
-    return null;
-  }
+  if (!videoId) return null;
 
-  const videoSrc = `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&controls=1&showinfo=0&autohide=1&fs=1`;
+  const getEmbedUrl = (id: string, mode: 'standard' | 'privacy') => {
+    const domain = mode === 'standard' ? 'www.youtube.com' : 'www.youtube-nocookie.com';
+    const params = new URLSearchParams({
+      autoplay: '1', modestbranding: '1', rel: '0', iv_load_policy: '3', fs: '1', playsinline: '1', disablekb: '0'
+    });
+    return `https://${domain}/embed/${id}?${params.toString()}`;
+  };
 
   return (
-    <div className="w-screen h-screen bg-black flex items-center justify-center relative overflow-hidden">
-      <div
-        className={`absolute top-4 left-4 z-40 flex items-center space-x-2 transition-all duration-300 ${showControls ? 'opacity-100 scale-100' : 'opacity-0 scale-90 pointer-events-none'}`}
-      >
+    <div className="fixed inset-0 bg-black flex flex-col md:flex-row overflow-hidden">
+      {/* Mobile-friendly Header Overlay Component */}
+      <div className={`absolute top-0 inset-x-0 p-4 sm:p-6 z-40 bg-gradient-to-b from-black/90 via-black/50 to-transparent flex justify-between items-start pointer-events-none transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}>
         <Link 
           to="/"
-          aria-label="Back to Homepage"
-          className="p-2 bg-black/50 text-white rounded-full hover:bg-black/80"
+          className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-900/60 backdrop-blur-md text-white shadow-lg pointer-events-auto hover:bg-white/20 transition-colors"
         >
-          <ChevronLeftIcon className="w-6 h-6" />
+          <ChevronLeft className="w-6 h-6" />
         </Link>
+        <div className="flex flex-col items-end gap-2 pointer-events-auto">
+          <button
+            onClick={togglePlayerMode}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md shadow-md transition-all active:scale-95 ${
+              playerMode === 'standard' ? 'bg-blue-600/80 text-white' : 'bg-green-600/80 text-white'
+            }`}
+          >
+            {playerMode === 'standard' ? <ShieldAlert className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5 opacity-80" />}
+            <span>Server {playerMode === 'standard' ? '1' : '2'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Video Area */}
+      <div className="flex-1 w-full bg-black relative flex items-center justify-center z-10 group mt-16 pb-20">
+        <iframe
+          key={`${videoId}-${playerMode}`}
+          className="w-full h-[40vh] sm:h-[50vh] aspect-video border-0 bg-black"
+          src={getEmbedUrl(videoId, playerMode)}
+          title="YouTube video player"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+          referrerPolicy={playerMode === 'standard' ? 'strict-origin-when-cross-origin' : 'no-referrer'}
+          allowFullScreen
+        ></iframe>
+      </div>
+
+      {/* Persistent Mobile Bottom Navigation / Action Bar */}
+      <div className={`absolute bottom-0 inset-x-0 z-40 border-t border-gray-800/80 bg-gray-900/95 backdrop-blur-md flex flex-row items-center justify-around p-3 gap-2 transition-transform duration-300 ${showControls ? 'translate-y-0' : 'translate-y-full'}`}>
         <button
           onClick={() => setShowPipHint(true)}
-          aria-label="Show Picture-in-Picture instructions"
-          className="p-2 bg-black/50 text-white rounded-full hover:bg-black/80"
+          className="flex flex-col items-center justify-center flex-1 rounded-xl hover:bg-white/10 active:bg-white/20 transition-all p-2 text-gray-300 hover:text-white"
         >
-          <PipIcon className="w-6 h-6" />
+          <MonitorPlay className="w-6 h-6 mb-1" />
+          <span className="text-[10px] font-medium tracking-wide opacity-80 mt-0.5">PiP</span>
         </button>
+
         <button
           onClick={handleOpenRecsPanel}
-          aria-label="Get AI video recommendations"
-          className="p-2 bg-black/50 text-white rounded-full hover:bg-black/80"
+          className="flex flex-col items-center justify-center flex-1 rounded-xl hover:bg-white/10 active:bg-white/20 transition-all p-2 text-red-500 hover:text-red-400"
         >
-          <LightbulbIcon className="w-6 h-6" />
+          <MessageCircle className="w-6 h-6 mb-1" />
+          <span className="text-[10px] items-center font-medium tracking-wide opacity-80 mt-0.5">AI Chat / Recs</span>
         </button>
+
+        <a
+          href={`https://youtube.com/watch?v=${videoId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex flex-col items-center justify-center flex-1 rounded-xl hover:bg-white/10 active:bg-white/20 transition-all p-2 text-gray-300 hover:text-white"
+        >
+          <Smartphone className="w-6 h-6 mb-1" />
+          <span className="text-[10px] font-medium tracking-wide opacity-80 mt-0.5">Open App</span>
+        </a>
       </div>
-      
-      <iframe
-        key={videoId} // Force re-mount on videoId change for reliability
-        className="w-full h-full border-0"
-        src={videoSrc}
-        title="YouTube video player"
-        frameBorder="0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        allowFullScreen
-      ></iframe>
 
       {showPipHint && <PipHint onClose={() => setShowPipHint(false)} />}
       
-      <RecommendationPanel
+      <AIAssistantPanel
         isOpen={isPanelOpen}
         onClose={() => setIsPanelOpen(false)}
-        isLoading={isLoadingRecs}
-        error={recsError}
+        videoId={videoId}
         recommendations={recommendations}
-        onRetry={fetchRecommendations}
+        isLoadingRecs={isLoadingRecs}
+        recsError={recsError}
+        onRetryRecs={fetchRecommendations}
       />
     </div>
   );

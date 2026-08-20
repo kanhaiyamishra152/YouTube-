@@ -16,15 +16,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
   const [llmProvider, setLlmProvider] = useState(settings.llmProvider);
   
   // Custom states
-  const [geminiApiKey, setGeminiApiKey] = useState(settings.geminiApiKey);
-  const [geminiModel, setGeminiModel] = useState(settings.geminiModel);
+  const [googleApiKey, setGoogleApiKey] = useState(settings.googleApiKey);
+  const [googleModel, setGoogleModel] = useState(settings.googleModel);
   
   const [openaiBaseUrl, setOpenaiBaseUrl] = useState(settings.openaiBaseUrl);
   const [openaiApiKey, setOpenaiApiKey] = useState(settings.openaiApiKey);
   const [openaiModel, setOpenaiModel] = useState(settings.openaiModel);
-  
-  const [ollamaBaseUrl, setOllamaBaseUrl] = useState(settings.ollamaBaseUrl);
-  const [ollamaModel, setOllamaModel] = useState(settings.ollamaModel);
 
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -32,13 +29,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     updateSettings({
       theme,
       llmProvider,
-      geminiApiKey,
-      geminiModel,
+      googleApiKey,
+      googleModel,
       openaiBaseUrl,
       openaiApiKey,
-      openaiModel,
-      ollamaBaseUrl,
-      ollamaModel
+      openaiModel
     });
     setSuccessMsg('Settings saved successfully!');
     setTimeout(() => {
@@ -103,23 +98,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                 onChange={(e) => setLlmProvider(e.target.value as any)}
                 className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500 transition-shadow appearance-none"
               >
-                <option value="gemini">Google Gemini</option>
-                <option value="ollama">Ollama (Local)</option>
-                <option value="openai">OpenAI Compatible (Local/Remote)</option>
+                <option value="google">Google Gemini</option>
+                <option value="openai">OpenAI Compatible</option>
               </select>
             </div>
 
             {/* Provider Settings */}
             <div className="space-y-4 animate-in slide-in-from-top-2 duration-300">
               
-              {llmProvider === 'gemini' && (
+              {llmProvider === 'google' && (
                 <>
                   <div className="space-y-2">
                     <label className="text-sm text-gray-700 dark:text-gray-300 block mb-1">API Key (Optional)</label>
                     <input
                       type="password"
-                      value={geminiApiKey}
-                      onChange={(e) => setGeminiApiKey(e.target.value)}
+                      value={googleApiKey}
+                      onChange={(e) => setGoogleApiKey(e.target.value)}
                       placeholder="Leave blank to use system default"
                       className="w-full px-4 py-3 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:outline-none focus:border-red-500 focus:ring-red-500 transition-shadow"
                     />
@@ -128,34 +122,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                     <label className="text-sm text-gray-700 dark:text-gray-300 block mb-1">Model Name</label>
                     <input
                       type="text"
-                      value={geminiModel}
-                      onChange={(e) => setGeminiModel(e.target.value)}
+                      value={googleModel}
+                      onChange={(e) => setGoogleModel(e.target.value)}
                       placeholder="gemini-2.5-flash"
-                      className="w-full px-4 py-3 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:outline-none focus:border-red-500 focus:ring-red-500"
-                    />
-                  </div>
-                </>
-              )}
-
-              {llmProvider === 'ollama' && (
-                <>
-                  <div className="space-y-2">
-                    <label className="text-sm text-gray-700 dark:text-gray-300 block mb-1">Base URL</label>
-                    <input
-                      type="url"
-                      value={ollamaBaseUrl}
-                      onChange={(e) => setOllamaBaseUrl(e.target.value)}
-                      placeholder="http://localhost:11434"
-                      className="w-full px-4 py-3 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:outline-none focus:border-red-500 focus:ring-red-500"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm text-gray-700 dark:text-gray-300 block mb-1">Model Name</label>
-                    <input
-                      type="text"
-                      value={ollamaModel}
-                      onChange={(e) => setOllamaModel(e.target.value)}
-                      placeholder="llama3"
                       className="w-full px-4 py-3 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:outline-none focus:border-red-500 focus:ring-red-500"
                     />
                   </div>
@@ -170,7 +139,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                       type="url"
                       value={openaiBaseUrl}
                       onChange={(e) => setOpenaiBaseUrl(e.target.value)}
-                      placeholder="http://localhost:8080/v1"
+                      placeholder="https://api.openai.com/v1"
                       className="w-full px-4 py-3 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:outline-none focus:border-red-500 focus:ring-red-500"
                     />
                   </div>
@@ -190,14 +159,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                       type="text"
                       value={openaiModel}
                       onChange={(e) => setOpenaiModel(e.target.value)}
-                      placeholder="local-model / gpt-4"
+                      placeholder="gpt-4o-mini"
                       className="w-full px-4 py-3 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:outline-none focus:border-red-500 focus:ring-red-500"
                     />
                   </div>
                 </>
               )}
             </div>
-
           </section>
         </div>
 

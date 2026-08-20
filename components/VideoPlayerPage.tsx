@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, Info, ListVideo, MonitorPlay, ShieldAlert, Sparkles, Smartphone, MessageCircle } from 'lucide-react';
 import AIAssistantPanel from './AIAssistantPanel';
 import { Recommendation } from '../types';
 import { useSettingsStore } from '../utils/settingsStore';
+import { useHistoryStore } from '../utils/historyStore';
 import { generateLLMResponse } from '../utils/llmClient';
 
 // A small component for the instruction overlay
@@ -38,6 +39,10 @@ const PipHint: React.FC<{ onClose: () => void }> = ({ onClose }) => (
 
 const VideoPlayerPage: React.FC = () => {
   const { videoId } = useParams<{ videoId: string }>();
+  const [searchParams] = useSearchParams();
+  const playlistId = searchParams.get('list');
+  const playlistIndex = searchParams.get('index');
+  
   const navigate = useNavigate();
   const [showControls, setShowControls] = useState(true);
   const [showPipHint, setShowPipHint] = useState(false);
@@ -52,13 +57,17 @@ const VideoPlayerPage: React.FC = () => {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [recsError, setRecsError] = useState<string | null>(null);
 
+  // Consider playlist when there's no actual video ID
+  const actualVideoId = videoId === 'playlist' ? null : videoId;
+  const isPlaylistMode = !!playlistId;
+
   useEffect(() => {
-    if (!videoId) navigate('/');
+    if (!videoId && !playlistId) navigate('/');
     setIsPanelOpen(false);
     setRecommendations([]);
     setRecsError(null);
     setPlayerMode('standard'); 
-  }, [videoId, navigate]);
+  }, [videoId, playlistId, navigate]);
 
   useEffect(() => {
     let timer: number;
@@ -82,22 +91,55 @@ const VideoPlayerPage: React.FC = () => {
     };
   }, []);
 
+  const addToHistory = useHistoryStore(state => state.addToHistory);
+
+  useEffect(() => {
+    const recordHistory = async () => {
+      const id = actualVideoId || playlistId;
+      const type = actualVideoId ? 'video' : 'playlist';
+      if (!id) return;
+
+      let title = type === 'video' ? 'YouTube Video' : 'YouTube Playlist';
+      let thumbnail = type === 'video' 
+        ? `https://img.youtube.com/vi/${id}/mqdefault.jpg`
+        : 'https://images.unsplash.com/photo-1611162616475-46b635cb6868?w=320&q=80'; // generic playlist thumbnail
+
+      if (type === 'video') {
+        try {
+          const res = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`);
+          if (res.ok) {
+            const data = await res.json();
+            title = data.title;
+            thumbnail = data.thumbnail_url || thumbnail;
+          }
+        } catch (e) {
+          console.error('Failed to fetch video title', e);
+        }
+      }
+
+      addToHistory({ id, type, title, thumbnail });
+    };
+
+    recordHistory();
+  }, [actualVideoId, playlistId, addToHistory]);
+
   const fetchRecommendations = useCallback(async () => {
-    if (!videoId) return;
+    if (!actualVideoId && !playlistId) return;
     setIsLoadingRecs(true);
     setRecsError(null);
     setRecommendations([]);
 
     try {
       const systemPrompt = "You are a helpful assistant mapping outputs strictly into the requested JSON schema without any markdown blocks or additional prose.";
-      const userPrompt = `You are a video curator. The user is watching YouTube video ID "${videoId}".
+      const currentIdString = actualVideoId ? `video ID "${actualVideoId}"` : `playlist ID "${playlistId}"`;
+      const userPrompt = `You are a video curator. The user is watching YouTube ${currentIdString}.
 Suggest 5 related, high-quality videos (mix of Shorts, Live, Long-form).
 Return JSON: [{"title": "String", "videoId": "11-char-string"}]`;
 
       const responseText = await generateLLMResponse([
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt }
-      ], true);
+      ], actualVideoId || playlistId, true);
       
       let parsedRecs: any[] = [];
       const cleanContent = responseText.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
@@ -125,7 +167,7 @@ Return JSON: [{"title": "String", "videoId": "11-char-string"}]`;
     } finally {
       setIsLoadingRecs(false);
     }
-  }, [videoId, settings]);
+  }, [actualVideoId, playlistId, settings]);
 
   const handleOpenRecsPanel = () => {
     setIsPanelOpen(true);
@@ -136,15 +178,29 @@ Return JSON: [{"title": "String", "videoId": "11-char-string"}]`;
 
   const togglePlayerMode = () => setPlayerMode(prev => prev === 'standard' ? 'privacy' : 'standard');
 
-  if (!videoId) return null;
+  if (!videoId && !playlistId) return null;
 
   const getEmbedUrl = (id: string, mode: 'standard' | 'privacy') => {
     const domain = mode === 'standard' ? 'www.youtube.com' : 'www.youtube-nocookie.com';
-    const params = new URLSearchParams({
+    const params: Record<string, string> = {
       autoplay: '1', modestbranding: '1', rel: '0', iv_load_policy: '3', fs: '1', playsinline: '1', disablekb: '0'
-    });
-    return `https://${domain}/embed/${id}?${params.toString()}`;
+    };
+    
+    if (playlistId) {
+      params.list = playlistId;
+      params.listType = 'playlist';
+      if (playlistIndex) {
+        params.index = playlistIndex;
+      }
+    }
+
+    const embedPath = actualVideoId ? actualVideoId : 'videoseries';
+    return `https://${domain}/embed/${embedPath}?${new URLSearchParams(params).toString()}`;
   };
+
+  const openAppUrl = actualVideoId 
+    ? `https://youtube.com/watch?v=${actualVideoId}${playlistId ? `&list=${playlistId}` : ''}${playlistIndex ? `&index=${playlistIndex}` : ''}`
+    : `https://youtube.com/playlist?list=${playlistId}`;
 
   return (
     <div className="fixed inset-0 bg-black flex flex-col md:flex-row overflow-hidden">
@@ -170,11 +226,11 @@ Return JSON: [{"title": "String", "videoId": "11-char-string"}]`;
       </div>
 
       {/* Main Video Area */}
-      <div className="flex-1 w-full bg-black relative flex items-center justify-center z-10 group mt-16 pb-20">
+      <div className="flex-1 w-full bg-black relative flex items-center justify-center z-10 group mt-16 pb-20 md:mt-0 md:pb-0">
         <iframe
-          key={`${videoId}-${playerMode}`}
-          className="w-full h-[40vh] sm:h-[50vh] aspect-video border-0 bg-black"
-          src={getEmbedUrl(videoId, playerMode)}
+          key={`${actualVideoId || playlistId}-${playerMode}`}
+          className="w-full h-[40vh] sm:h-[50vh] md:h-full md:w-full aspect-video md:aspect-auto border-0 bg-black"
+          src={getEmbedUrl(actualVideoId || '', playerMode)}
           title="YouTube video player"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
           referrerPolicy={playerMode === 'standard' ? 'strict-origin-when-cross-origin' : 'no-referrer'}
@@ -183,7 +239,7 @@ Return JSON: [{"title": "String", "videoId": "11-char-string"}]`;
       </div>
 
       {/* Persistent Mobile Bottom Navigation / Action Bar */}
-      <div className={`absolute bottom-0 inset-x-0 z-40 border-t border-gray-800/80 bg-gray-900/95 backdrop-blur-md flex flex-row items-center justify-around p-3 gap-2 transition-transform duration-300 ${showControls ? 'translate-y-0' : 'translate-y-full'}`}>
+      <div className={`md:hidden absolute bottom-0 inset-x-0 z-40 border-t border-gray-800/80 bg-gray-900/95 backdrop-blur-md flex flex-row items-center justify-around p-3 gap-2 transition-transform duration-300 ${showControls ? 'translate-y-0' : 'translate-y-full'}`}>
         <button
           onClick={() => setShowPipHint(true)}
           className="flex flex-col items-center justify-center flex-1 rounded-xl hover:bg-white/10 active:bg-white/20 transition-all p-2 text-gray-300 hover:text-white"
@@ -201,7 +257,7 @@ Return JSON: [{"title": "String", "videoId": "11-char-string"}]`;
         </button>
 
         <a
-          href={`https://youtube.com/watch?v=${videoId}`}
+          href={openAppUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="flex flex-col items-center justify-center flex-1 rounded-xl hover:bg-white/10 active:bg-white/20 transition-all p-2 text-gray-300 hover:text-white"
@@ -216,7 +272,7 @@ Return JSON: [{"title": "String", "videoId": "11-char-string"}]`;
       <AIAssistantPanel
         isOpen={isPanelOpen}
         onClose={() => setIsPanelOpen(false)}
-        videoId={videoId}
+        videoId={actualVideoId || playlistId || 'unknown'}
         recommendations={recommendations}
         isLoadingRecs={isLoadingRecs}
         recsError={recsError}

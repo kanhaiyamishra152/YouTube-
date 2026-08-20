@@ -1,13 +1,15 @@
 import React, { useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { extractVideoId } from '../utils/youtubeUtils';
-import { Play } from 'lucide-react';
+import { useNavigate, Link } from 'react-router-dom';
+import { extractYouTubeData } from '../utils/youtubeUtils';
+import { Play, History, X, ListVideo } from 'lucide-react';
 import { BrandIcon } from './icons/BrandIcon';
+import { useHistoryStore } from '../utils/historyStore';
 
 const HomePage: React.FC = () => {
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const { history, removeHistoryItem } = useHistoryStore();
 
   const handleSubmit = useCallback((e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -19,12 +21,21 @@ const HomePage: React.FC = () => {
     }
     
     // Attempt extraction
-    const videoId = extractVideoId(trimmedUrl);
+    const data = extractYouTubeData(trimmedUrl);
     
-    if (videoId) {
-      navigate(`/view/${videoId}`);
+    if (data && (data.videoId || data.playlistId)) {
+      const queryParams = new URLSearchParams();
+      if (data.playlistId) queryParams.set('list', data.playlistId);
+      if (data.index) queryParams.set('index', data.index);
+      const queryString = queryParams.toString() ? `?${queryParams.toString()}` : '';
+
+      if (data.videoId) {
+        navigate(`/view/${data.videoId}${queryString}`);
+      } else {
+        navigate(`/view/playlist${queryString}`);
+      }
     } else {
-      setError('Invalid URL. Please use a full YouTube link or Short link.');
+      setError('Invalid URL. Please use a full YouTube link, Short link, or Playlist link.');
     }
   }, [url, navigate]);
 
@@ -81,6 +92,52 @@ const HomePage: React.FC = () => {
             Supports Standard, Shorts, & Live Streams
           </p>
         </div>
+
+        {history.length > 0 && (
+          <div className="pt-6 text-left animate-in fade-in duration-500">
+            <div className="flex items-center text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 px-2">
+              <History className="w-4 h-4 mr-2 opacity-70" />
+              Recent
+            </div>
+            <div className="flex overflow-x-auto pb-4 snap-x snap-mandatory hide-scrollbar space-x-3 px-2">
+              {history.map((item) => (
+                <div key={`${item.id}-${item.timestamp}`} className="relative group shrink-0 snap-start w-36 sm:w-40">
+                  <Link 
+                    to={`/view/${item.type === 'video' ? item.id : `playlist?list=${item.id}`}`}
+                    className="block hover:opacity-80 transition-opacity"
+                  >
+                    <div className="relative aspect-video rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm border border-gray-200 dark:border-gray-800">
+                      <img 
+                        src={item.thumbnail} 
+                        alt={item.title} 
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                      {item.type === 'playlist' && (
+                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                          <ListVideo className="w-8 h-8 text-white/80" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="mt-2 text-xs font-medium text-gray-800 dark:text-gray-200 line-clamp-2 leading-snug">
+                      {item.title}
+                    </div>
+                  </Link>
+                  <button 
+                    onClick={(e) => {
+                      e.preventDefault();
+                      removeHistoryItem(item.id);
+                    }}
+                    className="absolute -top-2 -right-2 p-1.5 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 rounded-full shadow-md border border-gray-200 dark:border-gray-700 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:scale-110 transition-all z-10"
+                    title="Remove from history"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

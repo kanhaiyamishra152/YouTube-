@@ -26,9 +26,8 @@ const AppLayout: React.FC = () => {
   }, [settings.theme]);
 
   return (
-    <div className="bg-gray-100 dark:bg-black min-h-screen flex justify-center w-full transition-colors">
-      {/* App Shell wrapping to simulate mobile container on desktop, full on mobile */}
-      <div className="w-full max-w-md bg-white dark:bg-gray-950 min-h-[100dvh] flex flex-col shadow-2xl relative border-x border-gray-200 dark:border-gray-900 transition-colors">
+    <div className="bg-gray-100 dark:bg-black min-h-screen flex w-full transition-colors">
+      <div className="w-full bg-white dark:bg-gray-950 min-h-[100dvh] flex flex-col relative transition-colors">
         
         {/* Main Content Area filling remaining space */}
         <div className="flex-grow flex flex-col relative overflow-hidden pb-[72px]">
@@ -51,7 +50,7 @@ const AppLayout: React.FC = () => {
               className="flex flex-col items-center justify-center w-16 h-12 rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800/50 transition-colors"
             >
               <Settings className="w-5 h-5 mb-1" />
-              <span className="text-[10px] font-medium tracking-wide">LLM Config</span>
+              <span className="text-[10px] font-medium tracking-wide">Settings</span>
             </button>
           </nav>
         )}

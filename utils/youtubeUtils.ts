@@ -4,7 +4,7 @@
  * @param url The YouTube URL.
  * @returns The video ID string if found, otherwise null.
  */
-export const extractVideoId = (urlString: string): string | null => {
+export const extractYouTubeData = (urlString: string): { videoId: string | null, playlistId: string | null, index: string | null } | null => {
   if (!urlString || typeof urlString !== 'string') {
     return null;
   }
@@ -15,27 +15,34 @@ export const extractVideoId = (urlString: string): string | null => {
     const validUrl = hasProtocol ? urlString : `https://${urlString}`;
     const url = new URL(validUrl);
 
+    let videoId: string | null = null;
+    let playlistId: string | null = url.searchParams.get('list');
+    let index: string | null = url.searchParams.get('index');
+
     // youtu.be/VIDEO_ID
     if (url.hostname === 'youtu.be') {
-      return url.pathname.slice(1); // remove leading slash
-    }
-
+      videoId = url.pathname.slice(1);
+    } 
     // youtube.com/(watch|live|shorts|embed|v)/VIDEO_ID
-    if (
+    else if (
       url.hostname.includes('youtube.com') || 
       url.hostname.includes('youtube-nocookie.com')
     ) {
       if (url.pathname.startsWith('/watch')) {
-        return url.searchParams.get('v');
+        videoId = url.searchParams.get('v');
+      } else {
+        const pathParts = url.pathname.split('/').filter(Boolean);
+        if (
+          pathParts.length > 0 && 
+          ['live', 'shorts', 'embed', 'v'].includes(pathParts[0])
+        ) {
+          videoId = pathParts[1] || null;
+        }
       }
-      
-      const pathParts = url.pathname.split('/').filter(Boolean);
-      if (
-        pathParts.length > 0 && 
-        ['live', 'shorts', 'embed', 'v'].includes(pathParts[0])
-      ) {
-        return pathParts[1] || null;
-      }
+    }
+
+    if (videoId || playlistId) {
+      return { videoId, playlistId, index };
     }
 
     return null;
@@ -43,6 +50,9 @@ export const extractVideoId = (urlString: string): string | null => {
     // Fallback regex if URL parsing fails
     const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|live|shorts)\/|.*[?&]v=)|youtu\.be\/|youtube-nocookie\.com\/embed\/)([a-zA-Z0-9_-]{11})/;
     const match = urlString.match(regex);
-    return match ? match[1] : null;
+    if (match && match[1]) {
+      return { videoId: match[1], playlistId: null, index: null };
+    }
+    return null;
   }
 };
